@@ -1,0 +1,22 @@
+<Project>
+    <!--
+      Optional per-developer overrides. Copy this file to 'Directory.Build.props' (gitignored) and
+      adjust the paths. Nothing here is required for a plain `dotnet build` on a machine where
+      Slay the Spire 2 is installed via Steam; Sts2PathDiscovery.props finds it automatically.
+
+      Precedence: command line (-p:...) > local.props > Directory.Build.props > auto-discovery.
+    -->
+    <PropertyGroup>
+        <!-- Path to MegaDot (or Godot .NET edition) executable. Required only for
+             `dotnet publish`, which exports the .pck to the mods folder. -->
+        <GodotPath></GodotPath>
+
+        <!-- Only needed if external pck packing tooling defines a PackPck target; its output
+             is copied into the mods folder after packing. -->
+        <PckPackerOutputPath></PckPackerOutputPath>
+
+        <!-- Uncomment to build on machines without the game installed (e.g. CI):
+        <Sts2AllowMissingData>true</Sts2AllowMissingData>
+        -->
+    </PropertyGroup>
+</Project>

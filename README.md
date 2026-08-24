@@ -21,6 +21,8 @@ Use the **Settings** button on the combat HUD to choose which statistic sections
 
 ## Build
 
-Install MegaDot 4.5.1 and the .NET 9 SDK, then build `CombatStats.csproj`. The template copies the DLL, manifest, and PDB to the game's local `mods/CombatStats` directory automatically. The mod has no BaseLib dependency.
+Install the .NET 9 SDK, then build `CombatStats.csproj`. The template copies the DLL, manifest, and PDB to the game's local `mods/CombatStats` directory automatically. The mod has no BaseLib dependency.
+
+On a standard Steam install the game path is discovered automatically (see `Sts2PathDiscovery.props`). Per-developer overrides belong in `local.props` or `Directory.Build.props` — copy `Directory.Build.props.example` as a starting point; `GodotPath` (MegaDot or Godot .NET) is only required for `dotnet publish`, which exports the `.pck`. To build on a machine without the game installed (e.g. CI), pass `-p:Sts2AllowMissingData=true`.
 
 For a currently loaded run, statistics begin from the point this mod is loaded; past combat events are not reconstructed.

@@ -11,6 +11,7 @@ namespace CombatStats.CombatStatsCode;
 public static class RunStatsStore
 {
     private const int MaxSavedRuns = 50;
+    private const int MaxUnfinishedRuns = 25;
     private static readonly object Gate = new();
     private static readonly string HistoryPath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
@@ -47,6 +48,7 @@ public static class RunStatsStore
                 UpdatedAt = DateTimeOffset.UtcNow
             };
             records.Add(record);
+            TrimRecords(records);
             WriteRecords(records);
             return record;
         }
@@ -67,7 +69,7 @@ public static class RunStatsStore
                 records.Add(record);
             }
 
-            TrimCompletedRuns(records);
+            TrimRecords(records);
             WriteRecords(records);
         }
     }
@@ -133,6 +135,22 @@ public static class RunStatsStore
         catch (Exception exception)
         {
             MainFile.Logger.Warn($"Unable to save CombatStats run history: {exception.Message}");
+        }
+    }
+
+    private static void TrimRecords(List<RunStatsRecord> records)
+    {
+        TrimCompletedRuns(records);
+
+        // Runs abandoned before completion would otherwise accumulate forever; keep the newest ones
+        // (still resumable) and drop stale leftovers beyond the cap.
+        List<RunStatsRecord> unfinished = records
+            .Where(record => !record.Completed)
+            .OrderByDescending(record => record.UpdatedAt)
+            .ToList();
+        foreach (RunStatsRecord? stale in unfinished.Skip(MaxUnfinishedRuns))
+        {
+            records.Remove(stale);
         }
     }
 

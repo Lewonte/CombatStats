@@ -15,75 +15,79 @@ public static class CombatHistoryPatches
     [HarmonyPostfix]
     [HarmonyPatch(typeof(CombatHistory), nameof(CombatHistory.DamageReceived))]
     private static void DamageReceived(Creature receiver, Creature? dealer, DamageResult result)
-        => RunStatsTracker.Instance.RecordDamage(receiver, dealer, result);
+        => Safe.Run(nameof(DamageReceived), () => RunStatsTracker.Instance.RecordDamage(receiver, dealer, result));
 
     [HarmonyPostfix]
     [HarmonyPatch(typeof(CombatHistory), nameof(CombatHistory.BlockGained))]
     private static void BlockGained(Creature receiver, int amount)
-        => RunStatsTracker.Instance.RecordBlock(receiver, amount);
+        => Safe.Run(nameof(BlockGained), () => RunStatsTracker.Instance.RecordBlock(receiver, amount));
 
     [HarmonyPostfix]
     [HarmonyPatch(typeof(CombatHistory), nameof(CombatHistory.CardPlayFinished))]
     private static void CardPlayFinished(CardPlay cardPlay)
-        => RunStatsTracker.Instance.RecordCardPlayed(cardPlay.Card);
+        => Safe.Run(nameof(CardPlayFinished), () => RunStatsTracker.Instance.RecordCardPlayed(cardPlay.Card));
 
     [HarmonyPostfix]
     [HarmonyPatch(typeof(CombatHistory), nameof(CombatHistory.CardGenerated))]
     private static void CardGenerated(CardModel card, Player? creator)
-        => RunStatsTracker.Instance.RecordCardGenerated(card, creator);
+        => Safe.Run(nameof(CardGenerated), () => RunStatsTracker.Instance.RecordCardGenerated(card, creator));
 
     [HarmonyPostfix]
     [HarmonyPatch(typeof(CombatHistory), nameof(CombatHistory.CardDrawn))]
     private static void CardDrawn(CardModel card)
-        => RunStatsTracker.Instance.RecordCardDrawn(card);
+        => Safe.Run(nameof(CardDrawn), () => RunStatsTracker.Instance.RecordCardDrawn(card));
 
     [HarmonyPostfix]
     [HarmonyPatch(typeof(CombatHistory), nameof(CombatHistory.CardDiscarded))]
     private static void CardDiscarded(CardModel card)
-        => RunStatsTracker.Instance.RecordCardDiscarded(card);
+        => Safe.Run(nameof(CardDiscarded), () => RunStatsTracker.Instance.RecordCardDiscarded(card));
 
     [HarmonyPostfix]
     [HarmonyPatch(typeof(CombatHistory), nameof(CombatHistory.CardExhausted))]
     private static void CardExhausted(CardModel card)
-        => RunStatsTracker.Instance.RecordCardExhausted(card);
+        => Safe.Run(nameof(CardExhausted), () => RunStatsTracker.Instance.RecordCardExhausted(card));
 
     [HarmonyPostfix]
     [HarmonyPatch(typeof(CombatHistory), nameof(CombatHistory.EnergySpent))]
     private static void EnergySpent(int amount, Player player)
-        => RunStatsTracker.Instance.RecordEnergySpent(player, amount);
+        => Safe.Run(nameof(EnergySpent), () => RunStatsTracker.Instance.RecordEnergySpent(player, amount));
 
     [HarmonyPostfix]
     [HarmonyPatch(typeof(CombatHistory), nameof(CombatHistory.PotionUsed))]
     private static void PotionUsed(PotionModel potion)
-        => RunStatsTracker.Instance.RecordPotionUsed(potion);
+        => Safe.Run(nameof(PotionUsed), () => RunStatsTracker.Instance.RecordPotionUsed(potion));
 
     [HarmonyPostfix]
     [HarmonyPatch(typeof(CombatHistory), nameof(CombatHistory.OrbChanneled))]
     private static void OrbChanneled(OrbModel orb)
-        => RunStatsTracker.Instance.RecordOrbChanneled(orb);
+        => Safe.Run(nameof(OrbChanneled), () => RunStatsTracker.Instance.RecordOrbChanneled(orb));
 
     [HarmonyPostfix]
     [HarmonyPatch(typeof(CombatHistory), nameof(CombatHistory.Summoned))]
     private static void Summoned(int amount, Player player)
-        => RunStatsTracker.Instance.RecordSummoned(player, amount);
+        => Safe.Run(nameof(Summoned), () => RunStatsTracker.Instance.RecordSummoned(player, amount));
 
     [HarmonyPostfix]
     [HarmonyPatch(typeof(CombatHistory), nameof(CombatHistory.StarsModified))]
     private static void StarsModified(int amount, Player player)
-        => RunStatsTracker.Instance.RecordStars(player, amount);
+        => Safe.Run(nameof(StarsModified), () => RunStatsTracker.Instance.RecordStars(player, amount));
 
     [HarmonyPostfix]
     [HarmonyPatch(typeof(CombatHistory), nameof(CombatHistory.PowerReceived))]
     private static void PowerReceived(PowerModel power, decimal amount, Creature? applier)
-        => RunStatsTracker.Instance.RecordPowerApplied(power, amount, applier);
+        => Safe.Run(nameof(PowerReceived), () => RunStatsTracker.Instance.RecordPowerApplied(power, amount, applier));
 
     [HarmonyPrefix]
     [HarmonyPatch(typeof(Creature), nameof(Creature.HealInternal))]
     private static void HealPrefix(Creature __instance, out int __state)
-        => __state = __instance.CurrentHp;
+    {
+        int hpBeforeHealing = 0;
+        Safe.Run(nameof(HealPrefix), () => hpBeforeHealing = __instance.CurrentHp);
+        __state = hpBeforeHealing;
+    }
 
     [HarmonyPostfix]
     [HarmonyPatch(typeof(Creature), nameof(Creature.HealInternal))]
     private static void HealPostfix(Creature __instance, int __state)
-        => RunStatsTracker.Instance.RecordHealing(__instance, __state);
+        => Safe.Run(nameof(HealPostfix), () => RunStatsTracker.Instance.RecordHealing(__instance, __state));
 }

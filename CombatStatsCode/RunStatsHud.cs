@@ -108,6 +108,8 @@ public partial class RunStatsHud : PanelContainer
 
     public override void _ExitTree()
     {
+        // The HUD dies with the combat UI; this is the end-of-combat save checkpoint.
+        Safe.Run(nameof(RunStatsTracker.FlushToDisk), () => RunStatsTracker.Instance.FlushToDisk());
         RunStatsTracker.Instance.Changed -= Refresh;
         CombatStatsSettings.Instance.Changed -= ApplySettings;
         base._ExitTree();
@@ -120,7 +122,7 @@ public partial class RunStatsHud : PanelContainer
         bool f8Pressed = Input.IsKeyPressed(Key.F8);
         if (f8Pressed && !_f8Held)
         {
-            CombatStatsSettings.Instance.ToggleHudVisibility();
+            Safe.Run(nameof(CombatStatsSettings.ToggleHudVisibility), () => CombatStatsSettings.Instance.ToggleHudVisibility());
         }
 
         _f8Held = f8Pressed;
@@ -133,82 +135,86 @@ public partial class RunStatsHud : PanelContainer
             Text = text,
             ButtonPressed = CombatStatsSettings.Instance.IsSectionVisible(section)
         };
-        toggle.Toggled += isVisible => CombatStatsSettings.Instance.SetSectionVisible(section, isVisible);
+        toggle.Toggled += isVisible => Safe.Run(
+            nameof(AddSectionToggle),
+            () => CombatStatsSettings.Instance.SetSectionVisible(section, isVisible));
         _settingsContainer?.AddChild(toggle);
     }
 
     private void ToggleSettings()
     {
-        _settingsOpen = !_settingsOpen;
-        if (_settingsContainer != null)
+        Safe.Run(nameof(ToggleSettings), () =>
         {
-            _settingsContainer.Visible = _settingsOpen;
-        }
-        if (_settingsButton != null)
-        {
-            _settingsButton.Text = _settingsOpen ? "Close" : "Settings";
-        }
+            _settingsOpen = !_settingsOpen;
+            if (_settingsContainer != null)
+            {
+                _settingsContainer.Visible = _settingsOpen;
+            }
+            if (_settingsButton != null)
+            {
+                _settingsButton.Text = _settingsOpen ? "Close" : "Settings";
+            }
+        });
     }
 
     private void ApplySettings()
     {
-        Visible = CombatStatsSettings.Instance.HudVisible;
-        Refresh();
+        Safe.Run(nameof(ApplySettings), () =>
+        {
+            Visible = CombatStatsSettings.Instance.HudVisible;
+            Refresh();
+        });
     }
 
     private void Refresh()
     {
-        if (_statsLabel == null)
+        Safe.Run(nameof(Refresh), () =>
         {
-            return;
-        }
+            if (_statsLabel == null)
+            {
+                return;
+            }
 
-        RunStats stats = RunStatsTracker.Instance.Stats;
-        List<string> lines = [$"Combats: {stats.CombatsEntered}"];
+            RunStats stats = RunStatsTracker.Instance.Stats;
+            List<string> lines = [$"Combats: {stats.CombatsEntered}"];
 
-        if (CombatStatsSettings.Instance.IsSectionVisible(StatsSection.Damage))
-        {
-            lines.Add($"Damage dealt: {stats.DamageDealt}   Kills: {stats.EnemiesKilled}");
-            lines.Add($"Enemy block removed: {stats.EnemyBlockRemoved}   Overkill: {stats.OverkillDamage}");
-        }
+            if (CombatStatsSettings.Instance.IsSectionVisible(StatsSection.Damage))
+            {
+                lines.Add($"Damage dealt: {stats.DamageDealt}   Kills: {stats.EnemiesKilled}");
+                lines.Add($"Enemy block removed: {stats.EnemyBlockRemoved}   Overkill: {stats.OverkillDamage}");
+            }
 
-        if (CombatStatsSettings.Instance.IsSectionVisible(StatsSection.Defense))
-        {
-            lines.Add($"Block gained: {stats.BlockGained}   Damage prevented: {stats.BlockPrevented}");
-            lines.Add($"Damage taken: {stats.DamageTaken}   Healing: {stats.HealingReceived}");
-        }
+            if (CombatStatsSettings.Instance.IsSectionVisible(StatsSection.Defense))
+            {
+                lines.Add($"Block gained: {stats.BlockGained}   Damage prevented: {stats.BlockPrevented}");
+                lines.Add($"Damage taken: {stats.DamageTaken}   Healing: {stats.HealingReceived}");
+            }
 
-        if (CombatStatsSettings.Instance.IsSectionVisible(StatsSection.Cards))
-        {
-            lines.Add($"Cards - played {stats.CardsPlayed}, generated {stats.CardsGenerated}, drawn {stats.CardsDrawn}");
-            lines.Add($"Cards - discarded {stats.CardsDiscarded}, exhausted {stats.CardsExhausted}");
-        }
+            if (CombatStatsSettings.Instance.IsSectionVisible(StatsSection.Cards))
+            {
+                lines.Add($"Cards - played {stats.CardsPlayed}, generated {stats.CardsGenerated}, drawn {stats.CardsDrawn}");
+                lines.Add($"Cards - discarded {stats.CardsDiscarded}, exhausted {stats.CardsExhausted}");
+            }
 
-        if (CombatStatsSettings.Instance.IsSectionVisible(StatsSection.Resources))
-        {
-            lines.Add($"Energy spent: {stats.EnergySpent}   Potions: {stats.PotionsUsed}");
-            lines.Add($"Orbs channeled: {stats.OrbsChanneled}   Summons: {stats.SummonsCreated}");
-            lines.Add($"Stars: +{stats.StarsGained} / -{stats.StarsSpent}");
-        }
+            if (CombatStatsSettings.Instance.IsSectionVisible(StatsSection.Resources))
+            {
+                lines.Add($"Energy spent: {stats.EnergySpent}   Potions: {stats.PotionsUsed}");
+                lines.Add($"Orbs channeled: {stats.OrbsChanneled}   Summons: {stats.SummonsCreated}");
+                lines.Add($"Stars: +{stats.StarsGained} / -{stats.StarsSpent}");
+            }
 
-        if (CombatStatsSettings.Instance.IsSectionVisible(StatsSection.Powers))
-        {
-            lines.Add($"Powers applied: {stats.PowerApplications} ({stats.PowerStacksApplied:0.#} stacks)");
-        }
+            if (CombatStatsSettings.Instance.IsSectionVisible(StatsSection.Powers))
+            {
+                lines.Add($"Powers applied: {stats.PowerApplications} ({stats.PowerStacksApplied:0.#} stacks)");
+            }
 
-        if (CombatStatsSettings.Instance.IsSectionVisible(StatsSection.Debuffs))
-        {
-            string debuffs = stats.DebuffStacksById.Count == 0
-                ? "none"
-                : string.Join(", ", stats.DebuffStacksById
-                    .OrderByDescending(entry => entry.Value)
-                    .ThenBy(entry => entry.Key)
-                    .Take(6)
-                    .Select(entry => $"{entry.Key} {entry.Value:0.#}"));
-            lines.Add($"Debuffs applied: {stats.DebuffApplications} ({stats.DebuffStacksApplied:0.#} stacks)");
-            lines.Add($"Debuffs: {debuffs}");
-        }
+            if (CombatStatsSettings.Instance.IsSectionVisible(StatsSection.Debuffs))
+            {
+                lines.Add($"Debuffs applied: {stats.DebuffApplications} ({stats.DebuffStacksApplied:0.#} stacks)");
+                lines.Add($"Debuffs: {RunStatsText.FormatDebuffBreakdown(stats)}");
+            }
 
-        _statsLabel.Text = string.Join("\n", lines);
+            _statsLabel.Text = string.Join("\n", lines);
+        });
     }
 }
