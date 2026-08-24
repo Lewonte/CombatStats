@@ -1,5 +1,7 @@
 ﻿<Project Sdk="Godot.NET.Sdk/4.5.1" InitialTargets="CheckDependencyPaths">
     <Import Project=".\Sts2PathDiscovery.props"/>
+    <!-- Optional per-developer overrides (e.g. Sts2Path, ModsPath, GodotPath); imported last so it wins. -->
+    <Import Project=".\local.props" Condition="Exists('local.props')"/>
     <PropertyGroup>
         <TargetFramework>net9.0</TargetFramework>
         <ImplicitUsings>true</ImplicitUsings>
@@ -51,19 +53,21 @@
         <None Include="CombatStats/**" />
     </ItemGroup>
     
-    <Target Name="CheckDependencyPaths" >
+    <Target Name="CheckDependencyPaths">
         <Error
-                Text=" Slay the Spire 2 data not found at path '$(Sts2DataDir)'"
-                Condition="'$(Sts2DataDir)' == '' or !Exists('$(Sts2DataDir)')" />
+                Text=" Slay the Spire 2 data not found at path '$(Sts2DataDir)'. Set Sts2Path via local.props or pass -p:Sts2AllowMissingData=true to skip this check."
+                Condition="('$(Sts2DataDir)' == '' or !Exists('$(Sts2DataDir)')) and '$(Sts2AllowMissingData)' != 'true'" />
     </Target>
 
-    <Target Name="CopyToModsFolderOnBuild" AfterTargets="PostBuildEvent">
+    <Target Name="CopyToModsFolderOnBuild" AfterTargets="Build">
         <Message Text="Copying .dll .pdb and .json to mods folder." Importance="high" />
         <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(ModsPath)$(MSBuildProjectName)/" />
-        <Copy SourceFiles="$(AssemblyName).json" DestinationFolder="$(ModsPath)$(MSBuildProjectName)/" />
+        <Copy SourceFiles="$(MSBuildProjectDirectory)/CombatStats.json" DestinationFolder="$(ModsPath)$(MSBuildProjectName)/" />
         <Copy SourceFiles="$(TargetDir)$(TargetName).pdb" DestinationFolder="$(ModsPath)$(MSBuildProjectName)/" />
     </Target>
 
+    <!-- Optional pck pipeline: only relevant when MegaDot/Godot publishing is set up (see
+         Directory.Build.props.example). Without GodotPath/PackPck these targets stay inert. -->
     <Target Name="CopyQuickPck" AfterTargets="PackPck" Condition="Exists('$(PckPackerOutputPath)') And '$(PckPackerSkipped)' != 'true'">
         <Message Text="Copying quick .pck to mods folder." Importance="high"/>
         <Copy SourceFiles="$(PckPackerOutputPath)"

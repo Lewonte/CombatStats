@@ -30,6 +30,7 @@ public sealed class RunStatsTracker
         _activeRun = RunStatsStore.OpenRun(state);
         EnsurePlayers(state);
         Stats = GetStats(LocalContext.GetMe(state));
+        Persist();
         Changed?.Invoke();
     }
 
@@ -46,12 +47,20 @@ public sealed class RunStatsTracker
         Changed?.Invoke();
     }
 
+    /// <summary>
+    /// Forces a checkpoint save; called when the combat UI is torn down so mid-combat events reach disk.
+    /// </summary>
+    public void FlushToDisk() => Persist();
+
     public void StartCombat()
     {
         foreach (PlayerRunStats playerStats in PlayerStats)
         {
             playerStats.Stats.CombatsEntered++;
         }
+
+        // Checkpoint: combat entry is the natural save boundary, so nothing is written per event.
+        Persist();
         NotifyChanged();
     }
 
@@ -160,7 +169,13 @@ public sealed class RunStatsTracker
 
     public void RecordOrbChanneled(OrbModel orb)
     {
-        GetStats(orb.Owner).OrbsChanneled++;
+        Player? owner = orb.Owner;
+        if (owner == null)
+        {
+            return;
+        }
+
+        GetStats(owner).OrbsChanneled++;
         NotifyChanged();
     }
 
@@ -283,15 +298,24 @@ public sealed class RunStatsTracker
 
     private static Player? GetOwner(Creature? creature) => creature?.Player ?? creature?.PetOwner;
 
-    private static Player? GetOwner(object model)
-    {
-        return model.GetType().GetProperty("Owner")?.GetValue(model) as Player
-            ?? model.GetType().GetProperty("Player")?.GetValue(model) as Player;
-    }
+    // Owner properties verified against sts2.dll; concrete overloads avoid per-event reflection.
+    private static Player? GetOwner(CardModel card) => card.Owner;
 
+    private static Player? GetOwner(PotionModel potion) => potion.Owner;
+
+    private static Player? GetOwner(OrbModel orb) => orb.Owner;
+
+    /// <summary>
+    /// Raises the UI refresh event. Disk writes happen only at checkpoints (combat start/end, run open/close)
+    /// or for out-of-combat events, so combat never triggers file I/O per hit.
+    /// </summary>
     private void NotifyChanged()
     {
-        Persist();
+        if (!CombatManager.Instance.IsInProgress)
+        {
+            Persist();
+        }
+
         Changed?.Invoke();
     }
 

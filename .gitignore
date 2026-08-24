@@ -7,6 +7,6 @@ bin/
 publish/
 Properties/
 packages/
-.editorconfig
 *.user
+local.props
 Directory.Build.props

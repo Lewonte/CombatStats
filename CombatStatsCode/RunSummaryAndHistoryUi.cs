@@ -13,16 +13,19 @@ public static class RunSummaryAndHistoryPatches
     [HarmonyPatch(typeof(NGameOverScreen), nameof(NGameOverScreen._Ready))]
     private static void AddEndOfRunSummary(NGameOverScreen __instance)
     {
-        RunStatsTracker.Instance.MarkCurrentRunCompleted();
-        RunStatsRecord? record = RunStatsTracker.Instance.ActiveRun;
-        if (record == null || __instance.GetNodeOrNull<RunStatsEndSummary>("CombatStatsEndSummary") != null)
+        Safe.Run(nameof(AddEndOfRunSummary), () =>
         {
-            return;
-        }
+            RunStatsTracker.Instance.MarkCurrentRunCompleted();
+            RunStatsRecord? record = RunStatsTracker.Instance.ActiveRun;
+            if (record == null || __instance.GetNodeOrNull<RunStatsEndSummary>("CombatStatsEndSummary") != null)
+            {
+                return;
+            }
 
-        RunStatsEndSummary summary = new() { Name = "CombatStatsEndSummary" };
-        __instance.AddChild(summary);
-        summary.Build(record);
+            RunStatsEndSummary summary = new() { Name = "CombatStatsEndSummary" };
+            __instance.AddChild(summary);
+            summary.Build(record);
+        });
     }
 
     // DisplayRun is private in the base game. Harmony can still patch it by name without exposing game internals.
@@ -30,18 +33,21 @@ public static class RunSummaryAndHistoryPatches
     [HarmonyPatch(typeof(NRunHistory), "DisplayRun")]
     private static void AddStatsToVanillaHistory(NRunHistory __instance, RunHistory history)
     {
-        RunStatsHistoryBadge? existing = __instance.GetNodeOrNull<RunStatsHistoryBadge>("CombatStatsHistoryBadge");
-        existing?.QueueFree();
-
-        RunStatsRecord? record = RunStatsStore.FindLatestCompletedRun(history.Seed);
-        if (record == null)
+        Safe.Run(nameof(AddStatsToVanillaHistory), () =>
         {
-            return;
-        }
+            RunStatsHistoryBadge? existing = __instance.GetNodeOrNull<RunStatsHistoryBadge>("CombatStatsHistoryBadge");
+            existing?.QueueFree();
 
-        RunStatsHistoryBadge badge = new() { Name = "CombatStatsHistoryBadge" };
-        __instance.AddChild(badge);
-        badge.Build(record);
+            RunStatsRecord? record = RunStatsStore.FindLatestCompletedRun(history.Seed);
+            if (record == null)
+            {
+                return;
+            }
+
+            RunStatsHistoryBadge badge = new() { Name = "CombatStatsHistoryBadge" };
+            __instance.AddChild(badge);
+            badge.Build(record);
+        });
     }
 }
 
@@ -121,7 +127,7 @@ public partial class RunStatsEndSummary : PanelContainer
         _historyContainer.AddChild(historyTitle);
 
         _historyPicker = new OptionButton();
-        _historyPicker.ItemSelected += index => ShowHistoryRecord((int)index);
+        _historyPicker.ItemSelected += index => Safe.Run(nameof(ShowHistoryRecord), () => ShowHistoryRecord((int)index));
         _historyContainer.AddChild(_historyPicker);
 
         _historyDetails = new Label { CustomMinimumSize = new Vector2(585, 0) };
@@ -131,49 +137,55 @@ public partial class RunStatsEndSummary : PanelContainer
 
     private void ToggleHistory()
     {
-        if (_historyContainer == null)
+        Safe.Run(nameof(ToggleHistory), () =>
         {
-            return;
-        }
+            if (_historyContainer == null)
+            {
+                return;
+            }
 
-        _historyContainer.Visible = !_historyContainer.Visible;
-        if (!_historyContainer.Visible || _historyPicker == null)
-        {
-            return;
-        }
+            _historyContainer.Visible = !_historyContainer.Visible;
+            if (!_historyContainer.Visible || _historyPicker == null)
+            {
+                return;
+            }
 
-        _history = RunStatsStore.GetCompletedRuns();
-        _historyPicker.Clear();
-        for (int index = 0; index < _history.Count; index++)
-        {
-            RunStatsRecord record = _history[index];
-            string date = (record.CompletedAt ?? record.UpdatedAt).ToLocalTime().ToString("yyyy-MM-dd HH:mm");
-            string mode = record.IsMultiplayer ? $"{record.PlayerCount}P" : "Solo";
-            _historyPicker.AddItem($"{date} - {mode} - {record.Stats.DamageDealt} damage");
-        }
+            _history = RunStatsStore.GetCompletedRuns();
+            _historyPicker.Clear();
+            for (int index = 0; index < _history.Count; index++)
+            {
+                RunStatsRecord record = _history[index];
+                string date = (record.CompletedAt ?? record.UpdatedAt).ToLocalTime().ToString("yyyy-MM-dd HH:mm");
+                string mode = record.IsMultiplayer ? $"{record.PlayerCount}P" : "Solo";
+                _historyPicker.AddItem($"{date} - {mode} - {record.Stats.DamageDealt} damage");
+            }
 
-        if (_history.Count > 0)
-        {
-            ShowHistoryRecord(0);
-        }
-        else if (_historyDetails != null)
-        {
-            _historyDetails.Text = "No saved CombatStats runs yet.";
-        }
+            if (_history.Count > 0)
+            {
+                ShowHistoryRecord(0);
+            }
+            else if (_historyDetails != null)
+            {
+                _historyDetails.Text = "No saved CombatStats runs yet.";
+            }
+        });
     }
 
     private void ShowHistoryRecord(int index)
     {
-        if (_historyDetails == null || index < 0 || index >= _history.Count)
+        Safe.Run(nameof(ShowHistoryRecord), () =>
         {
-            return;
-        }
+            if (_historyDetails == null || index < 0 || index >= _history.Count)
+            {
+                return;
+            }
 
-        RunStatsRecord record = _history[index];
-        string comparison = record.IsMultiplayer && record.PlayerStats.Count > 1
-            ? $"\n\nTEAM COMPARISON\n{RunStatsText.FormatTeamComparison(record)}"
-            : string.Empty;
-        _historyDetails.Text = $"Seed: {record.Seed}\n\n{RunStatsText.FormatDetailed(record.Stats)}{comparison}";
+            RunStatsRecord record = _history[index];
+            string comparison = record.IsMultiplayer && record.PlayerStats.Count > 1
+                ? $"\n\nTEAM COMPARISON\n{RunStatsText.FormatTeamComparison(record)}"
+                : string.Empty;
+            _historyDetails.Text = $"Seed: {record.Seed}\n\n{RunStatsText.FormatDetailed(record.Stats)}{comparison}";
+        });
     }
 }
 
@@ -202,15 +214,17 @@ public partial class RunStatsHistoryBadge : PanelContainer
 
 public static class RunStatsText
 {
+    public static string FormatDebuffBreakdown(RunStats stats) => stats.DebuffStacksById.Count == 0
+        ? "none"
+        : string.Join(", ", stats.DebuffStacksById
+            .OrderByDescending(entry => entry.Value)
+            .ThenBy(entry => entry.Key)
+            .Take(6)
+            .Select(entry => $"{entry.Key} {entry.Value:0.#}"));
+
     public static string FormatDetailed(RunStats stats)
     {
-        string debuffs = stats.DebuffStacksById.Count == 0
-            ? "none"
-            : string.Join(", ", stats.DebuffStacksById
-                .OrderByDescending(entry => entry.Value)
-                .ThenBy(entry => entry.Key)
-                .Take(6)
-                .Select(entry => $"{entry.Key} {entry.Value:0.#}"));
+        string debuffs = FormatDebuffBreakdown(stats);
 
         return
             $"Combats: {stats.CombatsEntered}\n" +
@@ -242,26 +256,27 @@ public static class RunStatsText
             return "No player comparison was recorded for this run.";
         }
 
-        int teamDamage = players.Sum(player => player.Stats.DamageDealt);
-        int teamBlock = players.Sum(player => player.Stats.BlockGained);
-        int teamTaken = players.Sum(player => player.Stats.DamageTaken);
-        int teamHealing = players.Sum(player => player.Stats.HealingReceived);
-        decimal teamDebuffs = players.Sum(player => player.Stats.DebuffStacksApplied);
-        int teamCards = players.Sum(player => player.Stats.CardsPlayed);
+        // One line per player: the default Godot font is proportional, so fixed-width columns misalign.
+        List<string> lines = players.Select(player =>
+            $"{TrimName(player.DisplayName)} - {FormatComparisonLine(player.Stats)}").ToList();
 
-        List<string> lines = [
-            "Player                 Dmg   Block  Taken  Heal  Debuff  Cards"
-        ];
-
+        RunStats team = new();
         foreach (PlayerRunStats player in players)
         {
-            RunStats stats = player.Stats;
-            lines.Add($"{TrimName(player.DisplayName),-21} {stats.DamageDealt,4}  {stats.BlockGained,5}  {stats.DamageTaken,5}  {stats.HealingReceived,4}  {stats.DebuffStacksApplied,6:0.#}  {stats.CardsPlayed,5}");
+            team.DamageDealt += player.Stats.DamageDealt;
+            team.BlockGained += player.Stats.BlockGained;
+            team.DamageTaken += player.Stats.DamageTaken;
+            team.HealingReceived += player.Stats.HealingReceived;
+            team.DebuffStacksApplied += player.Stats.DebuffStacksApplied;
+            team.CardsPlayed += player.Stats.CardsPlayed;
         }
 
-        lines.Add($"{"Team total",-21} {teamDamage,4}  {teamBlock,5}  {teamTaken,5}  {teamHealing,4}  {teamDebuffs,6:0.#}  {teamCards,5}");
+        lines.Add($"Team total - {FormatComparisonLine(team)}");
         return string.Join("\n", lines);
     }
+
+    private static string FormatComparisonLine(RunStats stats) =>
+        $"dmg {stats.DamageDealt}, block {stats.BlockGained}, taken {stats.DamageTaken}, heal {stats.HealingReceived}, debuffs {stats.DebuffStacksApplied:0.#}, cards {stats.CardsPlayed}";
 
     private static string TrimName(string name) => name.Length <= 21 ? name : name[..20] + "…";
 }
